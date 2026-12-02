@@ -10,30 +10,10 @@ class FileService
      */
     public function strings_file($lang = "en", $path = null)
     {
+        $file = ($path ?? lang_path())."/$lang.json";
+        $existing = is_file($file) ? TranslationFile::read($file) : [];
 
-        $path = $path ?? base_path("lang");
-
-        $strings_array = $this->strings_keys();
-        $json = json_encode($strings_array, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        $file = $path . "/$lang.json";
-        // if file path does not exist, create it
-        if (!file_exists($file)) {
-            // verify if directory exists
-            if (!file_exists(dirname($file))){
-                // if directory does not exist, create it
-                mkdir(dirname($file), 0777, true);
-            } else {
-                // if directory exists, create file
-                touch($file);
-            }
-        } else {
-            // if file exists only add new strings that are not in the file
-            $old_strings = json_decode(file_get_contents($file), true);
-            $new_strings = array_diff($strings_array, $old_strings);
-            $strings_array = array_merge($old_strings, $new_strings);
-            $json = json_encode($strings_array, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        }
-        return file_put_contents($file, $json);
+        return TranslationFile::write($file, $existing + $this->strings_keys());
     }
 
 
@@ -63,7 +43,7 @@ class FileService
         }
         // remove empty strings
         $strings = array_filter($strings, function ($string) {
-            return !empty($string);
+            return $string !== '';
         });
         // remove "\" scapes like "\'"
         $strings = array_map(function ($string) {

@@ -1,6 +1,6 @@
 {
   "name": "rdosgroup/gpt-translate",
-  "description": "A Laravel package to create a base translation file, and translate it to any language with ChatGPT API",
+  "description": "A Laravel package to create a base translation file, and translate it to any language with the OpenAI Responses API",
   "type": "laravel-package",
   "license": "MIT",
   "autoload": {
@@ -23,7 +23,18 @@
   },
   "require": {
     "php": "^8.3",
-    "openai-php/laravel": "^0.11"
+    "laravel/framework": "^12.70 || ^13.0",
+    "openai-php/laravel": "^0.22.0"
+  },
+  "require-dev": {
+    "orchestra/testbench": "^10.0 || ^11.0",
+    "phpunit/phpunit": "^11.5 || ^12.5 || ^13.0"
+  },
+  "scripts": {
+    "test": "phpunit --bootstrap vendor/autoload.php tests"
+  },
+  "archive": {
+    "exclude": ["/vendor", "/composer.lock", ".DS_Store"]
   },
   "extra": {
     "laravel": {

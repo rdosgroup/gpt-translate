@@ -25,18 +25,21 @@ class TranslateMake extends Command
     /**
      * Execute the console command.
      *
-     * @return void
+     * @return int
      */
-    public function handle()
+    public function handle(): int
     {
         try {
             $lang = $this->option('lang') ?? "en";
-            $path = $this->option('path') ?? base_path('lang');
+            $path = $this->option('path') ?? lang_path();
             $service = new FileService();
             $service->strings_file($lang, $path);
             $this->info("File created successfully in {$path}/{$lang}.json");
         } catch (\Throwable $th) {
             $this->error($th->getMessage());
+            return self::FAILURE;
         }
+
+        return self::SUCCESS;
     }
 }

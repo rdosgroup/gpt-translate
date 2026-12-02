@@ -3,64 +3,56 @@
 namespace Rdosgroup\GptTranslate;
 
 use OpenAI\Laravel\Facades\OpenAI;
+use OpenAI\Responses\Responses\Output\OutputMessage;
+use OpenAI\Responses\Responses\Output\OutputMessageContentOutputText;
+use RuntimeException;
 
 class OpenaiService
 {
-    public function translate_file($path = null, $origin = 'en', $lang = 'es', $context = '', $model = "gpt-4o")
+    public function translate_file($path = null, $origin = 'en', $lang = 'es', $context = '', $model = null)
     {
-        // get file from original content
-        $file_origin = $path ? $path . "/$origin.json" : base_path("lang/$origin.json");
-        // decode json file into array
-        $strings = json_decode(file_get_contents($file_origin), true);
-        // translate each string
-        $translated_strings = [];
-        foreach ($strings as $string) {
-            $translated_strings[$string] = $this->translate_string($string, $origin, $lang, $context, $model);
+        $path ??= lang_path();
+        $source = TranslationFile::read("$path/$origin.json");
+        $destination = "$path/$lang.json";
+        $existing = is_file($destination) ? TranslationFile::read($destination) : [];
+        $translations = [];
+        foreach (array_diff_key($source, $existing) as $key => $string) {
+            $translations[$key] = $string === '' ? '' : $this->translate_string($string, $origin, $lang, $context, $model);
         }
-        // define file path
-        $file = $path ? $path . "/$lang.json" : base_path("lang/$lang.json");
-        // if file path does not exist, create it
-        if (!file_exists($file)) {
-            // verify if directory exists
-            if (!file_exists(dirname($file))){
-                // if directory does not exist, create it
-                mkdir(dirname($file), 0777, true);
-            } else {
-                // if directory exists, create file
-                touch($file);
-            }
-            $json = json_encode($translated_strings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        } else {
-            // if file exists only add new strings that are not in the file
-            $old_strings = json_decode(file_get_contents($file), true);
-            $new_strings = array_diff($translated_strings, $old_strings);
-            $translated_strings = array_merge($old_strings, $new_strings);
-            $json = json_encode($translated_strings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        }
-        // save file
-        return file_put_contents($file, $json);
+
+        return TranslationFile::write($destination, $existing + $translations);
     }
 
-    public function translate_string($string = '', $origin = 'en', $lang = 'es', $context = '', $model = "gpt-4o")
+    public function translate_string($string = '', $origin = 'en', $lang = 'es', $context = '', $model = null)
     {
-        try {
-            $result = OpenAI::chat()->create([
-                "model" => $model,
-                "messages" => [["role" => "system", "content" => $this->prompt_system($context)], ["role" => "user", "content" => $this->prompt_header($origin, $lang)], ["role" => "user", "content" => $string]],
-                "temperature" => 0.4,
-                "n" => 1,
-            ]);
-            // if the result is not empty, return the translated string
-            if ($result->choices && count($result->choices) > 0 && $result->choices[0]->message) {
-                $translation = $result->choices[0]->message->content ?? $string;
-                return $this->sync_vars($string, $translation);
+        $result = OpenAI::responses()->create([
+            'model' => $model ?? config('gpt-translate.model'),
+            'instructions' => $this->prompt_system($context)."\n".$this->prompt_header($origin, $lang),
+            'input' => $string,
+            'store' => false,
+        ]);
 
-            } else {
-                return $string;
-            }
-        } catch (\Throwable $th) {
-            return $string;
+        if ($result->status !== 'completed') {
+            throw new RuntimeException("OpenAI translation did not complete (status: {$result->status}).");
         }
+
+        $translation = '';
+        foreach ($result->output as $message) {
+            if (!$message instanceof OutputMessage || $message->phase === 'commentary') {
+                continue;
+            }
+            foreach ($message->content as $part) {
+                if (!$part instanceof OutputMessageContentOutputText || $message->status !== 'completed') {
+                    throw new RuntimeException('OpenAI returned no complete translation.');
+                }
+                $translation .= $part->text;
+            }
+        }
+        if (trim($translation) === '') {
+            throw new RuntimeException('OpenAI returned no translation text.');
+        }
+
+        return $this->sync_vars($string, $translation);
     }
 
     public function prompt_system($context = '')
@@ -74,69 +66,24 @@ class OpenaiService
 
     public function prompt_header($origin = 'en', $lang = 'es')
     {
-        $str_origin = "english";
-        switch ($origin) {
-            case 'en':
-                $str_origin = "english";
-                break;
-            case 'es':
-                $str_origin = "spanish";
-                break;
-            case 'fr':
-                $str_origin = "french";
-                break;
-            case 'de':
-                $str_origin = "german";
-                break;
-            case 'it':
-                $str_origin = "italian";
-                break;
-            case 'pt':
-                $str_origin = "portuguese";
-                break;
-            default:
-                $str_origin = "english";
-                break;
-        }
-        $str_lang = "english";
-        switch ($lang) {
-            case 'en':
-                $str_origin = "english";
-                break;
-            case 'es':
-                $str_lang = "spanish";
-                break;
-            case 'fr':
-                $str_lang = "french";
-                break;
-            case 'de':
-                $str_lang = "german";
-                break;
-            case 'it':
-                $str_lang = "italian";
-                break;
-            case 'pt':
-                $str_lang = "portuguese";
-                break;
-            default:
-                $str_lang = "english";
-                break;
-        }
+        $languages = ['en' => 'english', 'es' => 'spanish', 'fr' => 'french', 'de' => 'german', 'it' => 'italian', 'pt' => 'portuguese'];
+        $str_origin = $languages[$origin] ?? $origin;
+        $str_lang = $languages[$lang] ?? $lang;
+
         return "Translate the following text from $str_origin to $str_lang, ensuring you return only the translated content without added quotes or any other extraneous details. Importantly, any word prefixed with the symbol ':' should remain unchanged";
     }
 
-    public function sync_vars($str1, $str2) {
+    public function sync_vars($str1, $str2)
+    {
+        preg_match_all('/:\w+/u', $str1, $source);
+        preg_match_all('/:\w+/u', $str2, $translated);
+        sort($source[0]);
+        sort($translated[0]);
 
-        // find all variables with subfix :
-        preg_match_all('/:(\w+)/', $str1, $matches);
-        if ($matches && isset($matches[0])) {
-            // for each variable with subfix : found in str1, replace it with the same variable in str2
-            foreach ($matches[0] as $match) {
-                $str2 = preg_replace('/' . preg_quote($match, '/') . '/', $match, $str2, 1);
-            }
+        if ($source[0] !== $translated[0]) {
+            throw new RuntimeException('OpenAI changed a translation placeholder.');
         }
-        // return new string with replaced variables
+
         return $str2;
     }
-
 }
