@@ -23,8 +23,9 @@
   },
   "require": {
     "php": "^8.3",
+    "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
     "laravel/framework": "^12.70 || ^13.0",
-    "openai-php/laravel": "^0.22.0"
+    "openai-php/client": "^0.22.0"
   },
   "require-dev": {
     "orchestra/testbench": "^10.0 || ^11.0",

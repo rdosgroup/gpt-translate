@@ -2,7 +2,6 @@
 
 namespace Rdosgroup\GptTranslate;
 
-use OpenAI\Laravel\Facades\OpenAI;
 use OpenAI\Responses\Responses\Output\OutputMessage;
 use OpenAI\Responses\Responses\Output\OutputMessageContentOutputText;
 use RuntimeException;
@@ -25,7 +24,7 @@ class OpenaiService
 
     public function translate_string($string = '', $origin = 'en', $lang = 'es', $context = '', $model = null)
     {
-        $result = OpenAI::responses()->create([
+        $result = app('openai')->responses()->create([
             'model' => $model ?? config('gpt-translate.model'),
             'instructions' => $this->prompt_system($context)."\n".$this->prompt_header($origin, $lang),
             'input' => $string,

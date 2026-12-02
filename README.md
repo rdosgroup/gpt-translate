@@ -10,7 +10,9 @@ Version 2 requires PHP 8.3 or later in the 8.x series and Laravel 12.70+ (12.x) 
 composer require rdosgroup/gpt-translate:^2.0
 ```
 
-Set `OPENAI_API_KEY` in the consuming application's environment to enable translation. Generating a base language file works offline. Applications that use `openai-php/laravel` directly must allow version `^0.22.0`.
+Set `OPENAI_API_KEY` in the consuming application's environment to enable translation. Generating a base language file works offline. As of 2.0.1 the package uses `openai-php/client` directly. Composer can select Guzzle 7 or 8 according to your Laravel version and other dependencies. Laravel 12 uses Guzzle 7. Recent Laravel 13 releases also support Guzzle 8.
+
+If your application uses the `OpenAI\Laravel` facade or the `openai:install` command directly, declare `openai-php/laravel` in the application's own dependencies. GPT-Translate reuses its client when present. That adapter's 0.22 release requires Guzzle 7.
 
 ## Generate and translate
 
